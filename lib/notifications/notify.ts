@@ -25,6 +25,7 @@ export interface NotifyInput {
   url?: string | null;
   /** Ключ события: второе уведомление с тем же ключом не создаётся. */
   key?: string | null;
+  arrivalOptions?: readonly string[];
 }
 
 type NotifyOptions = { urgent?: boolean; now?: Date; deliverAt?: Date; forceTelegram?: boolean; telegramOnly?: boolean };
@@ -40,6 +41,7 @@ export async function enqueueNotifications(tx: Prisma.TransactionClient, inputs:
       body: input.body ?? null,
       url: input.url ?? null,
       key: input.key ?? null,
+      ...(input.arrivalOptions ? { arrivalOptions: [...input.arrivalOptions] } : {}),
     })),
     skipDuplicates: true,
     select: { id: true, userId: true, category: true },

@@ -1,6 +1,6 @@
 import { Api, InlineKeyboard } from "grammy";
 
-import { ARRIVAL_ANSWERS } from "../participation/arrival-poll";
+import { arrivalPollPath } from "../participation/arrival-poll";
 import { PARENT_CONSENT } from "../participation/form";
 import { parentConsentFile } from "../participation/parent-consent";
 
@@ -41,12 +41,8 @@ export function miniAppLink(url: string, base: string): string {
 }
 
 export function telegramButton(message: OutgoingMessage, base: string): InlineKeyboard | undefined {
-  if (message.arrivalNotificationId) {
-    const keyboard = new InlineKeyboard();
-    for (const { label, code } of ARRIVAL_ANSWERS) {
-      keyboard.text(label, `arrive:${code}:${message.arrivalNotificationId}`);
-    }
-    return keyboard;
+  if (message.arrivalNotificationId && base.startsWith("https://")) {
+    return new InlineKeyboard().webApp("Открыть миниапп", miniAppLink(arrivalPollPath(message.arrivalNotificationId), base));
   }
   const slot = message.url?.match(/^\/staff\/interviews\?botSlot=([a-zA-Z0-9-]{1,40})$/)?.[1];
   if (slot) return new InlineKeyboard().text("Открыть собеседование / ответить", `iv:slot:${slot}`);

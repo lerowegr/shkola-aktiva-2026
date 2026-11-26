@@ -777,8 +777,11 @@ model Notification {
   /// ключом тому же человеку не создаётся.
   key String?
 
-  /// Ответ на подтверждение приезда. Пусто, пока участник не ответил.
-  arrivalAnswer Boolean?
+  /// Ответы рассылок с кнопками в Telegram, выпущенных до опросов в миниаппе.
+  arrivalAnswer  Boolean?
+  /// Снимок вариантов на момент отправки. Пустой список означает старую рассылку.
+  arrivalOptions String[] @default([])
+  arrivalChoice  Int?
 
   readAt    DateTime?
   createdAt DateTime  @default(now())

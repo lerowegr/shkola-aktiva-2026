@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const ARRIVAL_INVITATION = {
   title: "Привет!",
   body: [
@@ -7,10 +9,27 @@ export const ARRIVAL_INVITATION = {
   ].join("\n\n"),
 };
 
-export const ARRIVAL_ANSWERS = [
-  { value: true, label: "Буду", code: "yes" },
-  { value: false, label: "поменялись планы", code: "no" },
-] as const;
+export const DEFAULT_ARRIVAL_OPTIONS = ["Буду", "поменялись планы"] as const;
+export const MAX_ARRIVAL_OPTIONS = 20;
+export const MAX_ARRIVAL_OPTION_LENGTH = 120;
+export const arrivalOptionsSchema = z.array(z.string().trim().min(1, "Впиши текст каждого варианта.").max(MAX_ARRIVAL_OPTION_LENGTH))
+  .min(2, "Добавь хотя бы два варианта ответа.")
+  .max(MAX_ARRIVAL_OPTIONS, "В опросе может быть до 20 вариантов.")
+  .refine((options) => new Set(options.map((option) => option.toLowerCase())).size === options.length, "Варианты ответа должны различаться.");
+
+export function arrivalPollPath(notificationId: string): string {
+  return `/cabinet/arrival/${encodeURIComponent(notificationId)}`;
+}
+
+export function savedArrivalOptions(options: string[]): readonly string[] {
+  return options.length ? options : DEFAULT_ARRIVAL_OPTIONS;
+}
+
+export function savedArrivalChoice(row: { arrivalChoice: number | null; arrivalAnswer: boolean | null }): number | null {
+  if (row.arrivalChoice !== null) return row.arrivalChoice;
+  if (row.arrivalAnswer === null) return null;
+  return row.arrivalAnswer ? 0 : 1;
+}
 
 const ARRIVAL_KEY = "sha-arrival:";
 

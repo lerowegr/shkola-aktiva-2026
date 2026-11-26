@@ -1,21 +1,21 @@
 <script setup lang="ts">
-import { ARRIVAL_ANSWERS } from "~~/lib/participation/arrival-poll";
-
 const { data, status, refresh } = await useFetch("/api/admin/broadcast/arrival-results", {
   key: "arrival-results",
 });
 
 const counts = computed(() => {
-  const recipients = data.value?.poll?.recipients ?? [];
-  return {
-    attending: recipients.filter((recipient) => recipient.attending === true).length,
-    changed: recipients.filter((recipient) => recipient.attending === false).length,
-    pending: recipients.filter((recipient) => recipient.attending === null).length,
-  };
+  const poll = data.value?.poll;
+  if (!poll) return [];
+  const totals = new Map<number | null, number>();
+  for (const { choice } of poll.recipients) totals.set(choice, (totals.get(choice) ?? 0) + 1);
+  return [
+    ...poll.options.map((label, index) => ({ label, count: totals.get(index) ?? 0 })),
+    { label: "Без ответа", count: totals.get(null) ?? 0 },
+  ];
 });
 
-function label(answer: boolean | null) {
-  return ARRIVAL_ANSWERS.find((option) => option.value === answer)?.label ?? "Без ответа";
+function label(choice: number | null) {
+  return choice === null ? "Без ответа" : data.value?.poll?.options[choice];
 }
 </script>
 
@@ -33,15 +33,13 @@ function label(answer: boolean | null) {
 
     <p v-if="status === 'error'" class="text-danger text-sm">Не удалось загрузить ответы.</p>
     <template v-else-if="data?.poll">
-      <ul class="grid gap-1 rounded-2xl bg-paper p-3 text-sm sm:grid-cols-3">
-        <li>Буду · <strong>{{ counts.attending }}</strong></li>
-        <li>Поменялись планы · <strong>{{ counts.changed }}</strong></li>
-        <li>Без ответа · <strong>{{ counts.pending }}</strong></li>
+      <ul class="bg-paper grid gap-2 rounded-2xl p-3 text-sm sm:grid-cols-2">
+        <li v-for="(summary, index) in counts" :key="index" class="break-words">{{ summary.label }} · <strong>{{ summary.count }}</strong></li>
       </ul>
       <ul class="divide-line divide-y text-sm">
-        <li v-for="recipient in data.poll.recipients" :key="recipient.id" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2">
+        <li v-for="recipient in data.poll.recipients" :key="recipient.id" class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 py-2">
           <span class="min-w-0 break-words">{{ recipient.name }}</span>
-          <span class="text-ink-soft" :class="{ 'text-ok': recipient.attending === true }">{{ label(recipient.attending) }}</span>
+          <span class="text-ink-soft min-w-0 break-words">{{ label(recipient.choice) }}</span>
         </li>
       </ul>
     </template>

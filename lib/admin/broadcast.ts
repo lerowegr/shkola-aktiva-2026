@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { arrivalPollKeyPrefix } from "~~/lib/participation/arrival-poll";
+import { arrivalPollKeyPrefix, DEFAULT_ARRIVAL_OPTIONS } from "~~/lib/participation/arrival-poll";
 import { db } from "~~/lib/db";
 import { participationAudience, shaAccepted } from "~~/lib/participation/store";
 import { notify } from "~~/lib/notifications/notify";
@@ -102,6 +102,7 @@ export async function sendBroadcast(params: {
   title: string;
   body: string | null;
   url: string | null;
+  arrivalOptions?: readonly string[];
 }): Promise<number> {
   const userIds = await segmentUserIds(params.seasonId, params.segment);
   // Свой ключ на каждую рассылку: повторная отправка того же текста — новое
@@ -118,6 +119,7 @@ export async function sendBroadcast(params: {
       body: params.body,
       url,
       key,
+      ...(arrival ? { arrivalOptions: params.arrivalOptions ?? DEFAULT_ARRIVAL_OPTIONS } : {}),
     })),
     arrival ? { urgent: true, forceTelegram: true } : undefined,
   );

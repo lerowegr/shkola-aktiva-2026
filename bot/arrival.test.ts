@@ -5,15 +5,15 @@ import { db } from "~~/lib/db";
 import { markRead, readInbox } from "~~/lib/notifications/inbox";
 import { telegramButton } from "~~/lib/notifications/telegram-sender";
 import { processDeliveries } from "~~/lib/notifications/worker";
-import { ARRIVAL_INVITATION } from "~~/lib/participation/arrival-poll";
-import { latestArrivalPoll, saveArrivalAnswer } from "~~/lib/participation/arrival-responses";
+import { ARRIVAL_INVITATION, arrivalPollKeyPrefix, arrivalPollPath, DEFAULT_ARRIVAL_OPTIONS } from "~~/lib/participation/arrival-poll";
+import { latestArrivalPoll, readArrivalPoll, saveArrivalChoice } from "~~/lib/participation/arrival-responses";
 import { resetDatabase } from "~~/lib/test/db";
 
 import { createBot } from "./main";
 
 beforeEach(resetDatabase);
 
-it("показывает две кнопки принятым участникам и сохраняет смену ответа только за получателем", async () => {
+it("открывает опрос в миниаппе, сохраняет один выбор и принимает ответы на старые сообщения", async () => {
   const season = await db.season.create({ data: { slug: "test", title: "Школа", year: 2026, isCurrent: true } });
   const accepted = await db.user.create({ data: { telegramId: "11" } });
   const reserve = await db.user.create({ data: { telegramId: "12" } });
@@ -29,9 +29,12 @@ it("показывает две кнопки принятым участника
     data: { userId: accepted.id, category: "SYSTEM", channel: "TELEGRAM", enabled: false },
   });
 
-  expect(await sendBroadcast({ seasonId: season.id, segment: "sha_arrival", ...ARRIVAL_INVITATION, url: null })).toBe(1);
+  const options = ["Буду", "Планы поменялись", "Приеду самостоятельно"];
+  expect(await sendBroadcast({
+    seasonId: season.id, segment: "sha_arrival", ...ARRIVAL_INVITATION, url: null, arrivalOptions: options,
+  })).toBe(1);
   const notification = await db.notification.findFirstOrThrow({ where: { userId: accepted.id } });
-  expect((await readInbox(accepted.id)).items[0]?.arrival?.attending).toBeNull();
+  expect((await readInbox(accepted.id)).items[0]?.url).toBe(arrivalPollPath(notification.id));
   await markRead(accepted.id, [notification.id]);
   const telegram = vi.fn<NonNullable<Parameters<typeof processDeliveries>[0]["senders"]["telegram"]>>(async () => {});
   const delivery = await processDeliveries({
@@ -40,10 +43,33 @@ it("показывает две кнопки принятым участника
   expect(delivery.sent).toBe(1);
   const payload = telegram.mock.calls[0]![1];
   const keyboard = telegramButton(payload, "https://school.example")!.inline_keyboard;
-  const yes = `arrive:yes:${notification.id}`;
-  const no = `arrive:no:${notification.id}`;
-  expect(keyboard).toEqual([[{ text: "Буду", callback_data: yes }, { text: "поменялись планы", callback_data: no }]]);
+  expect(keyboard).toEqual([[{
+    text: "Открыть миниапп",
+    web_app: { url: `https://school.example/tg?to=${encodeURIComponent(arrivalPollPath(notification.id))}` },
+  }]]);
+  expect(await readArrivalPoll(notification.id, { id: accepted.id })).toEqual({
+    ...ARRIVAL_INVITATION, options, answered: false,
+  });
 
+  expect(await readArrivalPoll(notification.id, { id: reserve.id })).toBeNull();
+  expect(await saveArrivalChoice(notification.id, 2, { id: reserve.id })).toBe("unavailable");
+  expect(await saveArrivalChoice(notification.id, 3, { id: accepted.id })).toBe("unavailable");
+  expect(await saveArrivalChoice(notification.id, 2, { id: accepted.id })).toBe("saved");
+  expect(await saveArrivalChoice(notification.id, 0, { id: accepted.id })).toBe("answered");
+  expect((await readArrivalPoll(notification.id, { id: accepted.id }))?.answered).toBe(true);
+  expect(await latestArrivalPoll(season.id)).toMatchObject({
+    options, recipients: [{ id: notification.id, name: "Иванова Анна", choice: 2 }],
+  });
+
+  const oldNotification = await db.notification.create({
+    data: {
+      userId: accepted.id, title: "Старое приглашение", category: "SYSTEM", arrivalAnswer: true,
+      key: arrivalPollKeyPrefix(season.id) + "legacy", createdAt: new Date(notification.createdAt.getTime() - 60_000),
+    },
+  });
+  expect(await readArrivalPoll(oldNotification.id, { id: accepted.id })).toMatchObject({
+    options: DEFAULT_ARRIVAL_OPTIONS, answered: true,
+  });
   const bot = createBot("123456:test-local-no-network");
   bot.botInfo = {
     id: 99, is_bot: true, first_name: "Bot", username: "test_bot",
@@ -67,14 +93,10 @@ it("показывает две кнопки принятым участника
     });
   }
 
-  await click(no, 12);
-  expect(reply).toHaveBeenLastCalledWith("answerCallbackQuery", expect.objectContaining({ text: expect.stringContaining("недоступно") }));
-  expect(await saveArrivalAnswer(notification.id, false, { id: reserve.id })).toBe(false);
-  expect((await latestArrivalPoll(season.id))?.recipients[0]?.attending).toBeNull();
-  await click(yes, 11);
-  expect((await readInbox(accepted.id)).items[0]?.arrival?.attending).toBe(true);
-  await click(no, 11);
-  expect((await latestArrivalPoll(season.id))?.recipients).toEqual([
-    { id: notification.id, name: "Иванова Анна", attending: false },
-  ]);
+  await click(`arrive:no:${oldNotification.id}`, 12);
+  expect(reply).toHaveBeenLastCalledWith("answerCallbackQuery", expect.objectContaining({ text: expect.stringContaining("недоступен") }));
+  await click(`arrive:no:${oldNotification.id}`, 11);
+  expect((await db.notification.findUnique({ where: { id: oldNotification.id } }))?.arrivalAnswer).toBe(false);
+  await click(`arrive:yes:${notification.id}`, 11);
+  expect((await db.notification.findUnique({ where: { id: notification.id } }))?.arrivalChoice).toBe(2);
 });

@@ -1,4 +1,4 @@
-import { isArrivalPollKey } from "~~/lib/participation/arrival-poll";
+import { arrivalPollPath, isArrivalPollKey } from "~~/lib/participation/arrival-poll";
 import { db } from "~~/lib/db";
 import type { NotificationCategory, NotificationChannel } from "~~/lib/generated/prisma/enums";
 
@@ -14,7 +14,6 @@ export interface InboxItem {
   body: string | null;
   url: string | null;
   read: boolean;
-  arrival?: { attending: boolean | null };
   createdAt: Date;
 }
 
@@ -24,16 +23,16 @@ export async function readInbox(userId: string): Promise<{ items: InboxItem[]; u
       where: { userId },
       orderBy: { createdAt: "desc" },
       take: INBOX_LIMIT,
-      select: { id: true, category: true, title: true, body: true, url: true, readAt: true, createdAt: true, key: true, arrivalAnswer: true },
+      select: { id: true, category: true, title: true, body: true, url: true, readAt: true, createdAt: true, key: true },
     }),
     db.notification.count({ where: { userId, readAt: null } }),
   ]);
 
   return {
-    items: rows.map(({ readAt, key, arrivalAnswer, ...row }) => ({
+    items: rows.map(({ readAt, key, ...row }) => ({
       ...row,
       read: readAt !== null,
-      ...(isArrivalPollKey(key) ? { arrival: { attending: arrivalAnswer } } : {}),
+      url: isArrivalPollKey(key) ? arrivalPollPath(row.id) : row.url,
     })),
     unread,
   };

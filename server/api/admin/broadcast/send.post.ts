@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { arrivalOptionsSchema } from "~~/lib/participation/arrival-poll";
 import { questionsSchema } from "~~/lib/participation/form";
 import { inviteToParticipation } from "~~/lib/participation/store";
 import { SEGMENTS, sendBroadcast, type Segment } from "~~/lib/admin/broadcast";
@@ -16,6 +17,7 @@ const schema = z.object({
     .regex(/^\/[^/]/, "Ссылка — путь на сайте, например /cabinet.")
     .nullable(),
   questions: questionsSchema.optional(),
+  arrivalOptions: arrivalOptionsSchema.optional(),
 });
 
 /** Разослать уведомление сегменту: колокольчик, Telegram, пуши. */
@@ -27,6 +29,7 @@ export default defineAction(schema, async ({ body, event }) => {
     if (!body.questions) return { ok: false, message: "Проверьте формулировки вопросов анкеты." };
     count = await inviteToParticipation({ seasonId, title: body.title, body: body.body || null, questions: body.questions });
   } else {
+    if (body.segment === "sha_arrival" && !body.arrivalOptions) return { ok: false, message: "Добавь варианты ответа." };
     count = await sendBroadcast({ seasonId, ...body, body: body.body || null, url: body.url || null });
   }
   await audit(event, { actorId: actor.id, action: "broadcast.send", meta: { segment: body.segment, title: body.title, count } });

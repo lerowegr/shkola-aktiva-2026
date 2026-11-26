@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Megaphone } from "lucide-vue-next";
 
-import { ARRIVAL_ANSWERS, ARRIVAL_INVITATION } from "~~/lib/participation/arrival-poll";
+import { ARRIVAL_INVITATION, DEFAULT_ARRIVAL_OPTIONS, MAX_ARRIVAL_OPTIONS, MAX_ARRIVAL_OPTION_LENGTH, arrivalOptionsSchema } from "~~/lib/participation/arrival-poll";
 import { PARTICIPATION_INVITATION, QUESTIONS, questionKeys, type Questions } from "~~/lib/participation/form";
 import { SEGMENTS, type Segment } from "~~/lib/admin/segments";
 
@@ -26,8 +26,11 @@ const questions = reactive<Questions>({ ...QUESTIONS });
 const registration = computed(() => segment.value === "sha_participation");
 const test = computed(() => segment.value === "sha_test");
 const arrival = computed(() => segment.value === "sha_arrival");
+const arrivalOptions = ref<string[]>([...DEFAULT_ARRIVAL_OPTIONS]);
+const arrivalValidation = computed(() => arrivalOptionsSchema.safeParse(arrivalOptions.value));
 const ready = computed(() => previewStatus.value === "success" && !!title.value.trim() && !!preview.value?.count
-  && (!registration.value || questionKeys.every((key) => questions[key].trim())));
+  && (!registration.value || questionKeys.every((key) => questions[key].trim()))
+  && (!arrival.value || arrivalValidation.value.success));
 
 const { data: preview, status: previewStatus } = await useFetch<{ count: number }>("/api/admin/broadcast/preview", { query: { segment } });
 
@@ -40,6 +43,7 @@ async function submit() {
     body: body.value || null,
     url: registration.value || test.value || arrival.value ? null : url.value || null,
     ...(registration.value ? { questions } : {}),
+    ...(arrival.value ? { arrivalOptions: arrivalOptions.value } : {}),
   });
   confirming.value = false;
   if (result.ok) {
@@ -82,7 +86,7 @@ watch(segment, (value, previous) => {
     <StaffAdminNav />
     <div class="flex flex-col gap-1">
       <h1 class="font-display text-3xl">Рассылки</h1>
-      <p v-if="arrival" class="text-ink-soft text-sm">Кнопки для ответа появятся в Telegram и в уведомлениях на сайте.</p>
+      <p v-if="arrival" class="text-ink-soft text-sm">В Telegram к сообщению добавится кнопка «Открыть миниапп». Участник увидит этот текст и сможет выбрать один вариант ответа.</p>
       <p v-else class="text-ink-soft text-sm">
         Уходит в колокольчик, в Telegram и в пуши — всем, кто не выключил «Важное». Ночью Telegram и пуши ждут утра.
       </p>
@@ -103,9 +107,31 @@ watch(segment, (value, previous) => {
       </label>
       <UiInput v-if="!registration && !test && !arrival" v-model="url" label="Ссылка (необязательно)" placeholder="/cabinet" hint="Путь на сайте. В Telegram это кнопка «Открыть»." />
 
-      <div v-if="arrival" class="flex flex-wrap gap-2 text-sm" aria-label="Кнопки в сообщении">
-        <span v-for="option in ARRIVAL_ANSWERS" :key="option.code" class="border-line rounded-xl border px-3 py-2">{{ option.label }}</span>
-      </div>
+      <fieldset v-if="arrival" :disabled="confirming || send.pending.value" class="border-line grid gap-3 rounded-2xl border p-4">
+        <legend class="px-1 font-semibold">Варианты ответа</legend>
+        <div v-for="(_, index) in arrivalOptions" :key="index" class="flex items-center gap-2">
+          <label class="min-w-0 flex-1">
+            <span class="sr-only">Вариант {{ index + 1 }}</span>
+            <input
+              v-model="arrivalOptions[index]"
+              :placeholder="`Вариант ${index + 1}`"
+              :maxlength="MAX_ARRIVAL_OPTION_LENGTH"
+              class="border-line bg-paper focus:ring-accent/20 min-h-11 w-full rounded-xl border px-3 outline-none focus:ring-4"
+            >
+          </label>
+          <button
+            type="button"
+            class="text-accent min-h-11 shrink-0 px-1 text-sm disabled:opacity-40"
+            :disabled="arrivalOptions.length <= 2"
+            :aria-label="`Удалить вариант ${index + 1}`"
+            @click="arrivalOptions.splice(index, 1)"
+          >
+            Удалить
+          </button>
+        </div>
+        <UiButton variant="ghost" :disabled="arrivalOptions.length >= MAX_ARRIVAL_OPTIONS" @click="arrivalOptions.push('')">Добавить вариант</UiButton>
+        <p v-if="!arrivalValidation.success" class="text-danger text-sm">{{ arrivalValidation.error.issues[0]?.message }}</p>
+      </fieldset>
       <details v-if="registration" open class="border-line rounded-2xl border p-4">
         <summary class="cursor-pointer font-semibold">Вопросы анкеты участника</summary>
         <p class="text-ink-soft mt-2 text-sm">В Telegram к приглашению будет приложено заявление для несовершеннолетних. Изменения вопросов применятся к новым приглашениям.</p>

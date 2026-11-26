@@ -3,7 +3,6 @@ import { formatDistanceToNowStrict } from "date-fns";
 import { ru } from "date-fns/locale";
 import { Bell, CheckCheck } from "lucide-vue-next";
 
-import { ARRIVAL_ANSWERS } from "~~/lib/participation/arrival-poll";
 import type { InboxItem } from "~~/lib/notifications/inbox";
 
 /**
@@ -56,16 +55,6 @@ async function openItem(item: InboxItem) {
   if (item.url) await navigateTo(item.url);
 }
 
-const answer = useAction("/api/notifications/arrival");
-const answeringId = ref<string>();
-async function answerArrival(item: InboxItem, attending: boolean) {
-  if (answer.pending.value) return;
-  answer.result.value = null;
-  answeringId.value = item.id;
-  const result = await answer.submit({ notificationId: item.id, attending });
-  if (result.ok) await refresh();
-}
-
 const ago = (date: Date | string) => formatDistanceToNowStrict(new Date(date), { locale: ru, addSuffix: true });
 </script>
 
@@ -107,37 +96,18 @@ const ago = (date: Date | string) => formatDistanceToNowStrict(new Date(date), {
 
       <ul class="overflow-y-auto">
         <li v-for="item in data.items" :key="item.id" class="border-line border-b last:border-b-0">
-          <component
-            :is="item.arrival ? 'div' : 'button'"
-            :type="item.arrival ? undefined : 'button'"
-            class="flex w-full gap-3 px-4 py-3 text-left"
-            :class="{ 'hover:bg-paper': !item.arrival }"
-            @click="!item.arrival && openItem(item)"
+          <button
+            type="button"
+            class="hover:bg-paper flex w-full gap-3 px-4 py-3 text-left"
+            @click="openItem(item)"
           >
             <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="item.read ? 'bg-transparent' : 'bg-accent'" />
             <span class="min-w-0 flex-1">
               <span class="block text-sm font-semibold">{{ item.title }}</span>
-              <span v-if="item.body" class="text-ink-soft block text-sm" :class="item.arrival ? 'whitespace-pre-line' : 'line-clamp-2'">{{ item.body }}</span>
+              <span v-if="item.body" class="text-ink-soft line-clamp-2 block text-sm">{{ item.body }}</span>
               <span class="text-ink-soft mt-0.5 block text-xs">{{ ago(item.createdAt) }}</span>
             </span>
-          </component>
-          <div v-if="item.arrival" class="grid gap-2 px-4 pb-3">
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="option in ARRIVAL_ANSWERS"
-                :key="option.code"
-                type="button"
-                :aria-pressed="item.arrival.attending === option.value"
-                :disabled="answer.pending.value"
-                class="min-h-11 rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-60"
-                :class="item.arrival.attending === option.value ? 'border-accent bg-accent text-accent-ink' : 'border-line hover:bg-paper'"
-                @click="answerArrival(item, option.value)"
-              >
-                {{ option.label }}
-              </button>
-            </div>
-            <UiNotice v-if="answeringId === item.id" :ok="answer.result.value?.ok" :message="answer.result.value?.message" />
-          </div>
+          </button>
         </li>
       </ul>
 

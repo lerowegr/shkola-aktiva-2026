@@ -1,4 +1,4 @@
-import { isArrivalPollKey } from "~~/lib/participation/arrival-poll";
+import { arrivalPollPath, isArrivalPollKey } from "~~/lib/participation/arrival-poll";
 import { participationNotification, participationNotificationIsCurrent } from "~~/lib/participation/store";
 import { interviewInviteIsCurrent } from "~~/lib/interviews/invitations";
 import { interviewReminderIsCurrent } from "~~/lib/interviews/reminders";
@@ -95,8 +95,9 @@ export async function processDeliveries(params: {
     };
 
     const participation = participationNotification(delivery.notification.key);
-    const arrival = delivery.channel === "TELEGRAM" && isArrivalPollKey(delivery.notification.key);
-    if (delivery.notification.readAt && !participation && !arrival) {
+    const arrival = isArrivalPollKey(delivery.notification.key);
+    const opensInTelegram = arrival && delivery.channel === "TELEGRAM";
+    if (delivery.notification.readAt && !participation && !opensInTelegram) {
       await skip("Прочитано на сайте раньше");
       continue;
     }
@@ -123,7 +124,7 @@ export async function processDeliveries(params: {
     const message: OutgoingMessage = {
       title: delivery.notification.title,
       body: delivery.notification.body,
-      url: delivery.notification.url,
+      url: arrival ? arrivalPollPath(delivery.notificationId) : delivery.notification.url,
     };
 
     try {
@@ -136,7 +137,7 @@ export async function processDeliveries(params: {
           await skip("Telegram не привязан");
           continue;
         }
-        if (arrival) message.arrivalNotificationId = delivery.notificationId;
+        if (opensInTelegram) message.arrivalNotificationId = delivery.notificationId;
         if (participation?.[2] === "invite") message.attachment = "parentConsent";
         await params.senders.telegram(delivery.user.telegramId, message);
         await sleep(params.gapMs ?? TELEGRAM_GAP_MS);
