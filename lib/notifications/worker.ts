@@ -1,3 +1,4 @@
+import { isArrivalPollKey } from "~~/lib/participation/arrival-poll";
 import { participationNotification, participationNotificationIsCurrent } from "~~/lib/participation/store";
 import { interviewInviteIsCurrent } from "~~/lib/interviews/invitations";
 import { interviewReminderIsCurrent } from "~~/lib/interviews/reminders";
@@ -20,6 +21,7 @@ export interface OutgoingMessage {
   body: string | null;
   /** Путь на сайте или полный адрес. */
   url: string | null;
+  arrivalNotificationId?: string;
   attachment?: "parentConsent";
 }
 
@@ -70,6 +72,7 @@ export async function processDeliveries(params: {
       channel: true,
       attempts: true,
       userId: true,
+      notificationId: true,
       notification: { select: { title: true, body: true, url: true, readAt: true, key: true } },
       user: { select: { telegramId: true, status: true } },
     },
@@ -92,7 +95,8 @@ export async function processDeliveries(params: {
     };
 
     const participation = participationNotification(delivery.notification.key);
-    if (delivery.notification.readAt && !participation) {
+    const arrival = delivery.channel === "TELEGRAM" && isArrivalPollKey(delivery.notification.key);
+    if (delivery.notification.readAt && !participation && !arrival) {
       await skip("Прочитано на сайте раньше");
       continue;
     }
@@ -132,6 +136,7 @@ export async function processDeliveries(params: {
           await skip("Telegram не привязан");
           continue;
         }
+        if (arrival) message.arrivalNotificationId = delivery.notificationId;
         if (participation?.[2] === "invite") message.attachment = "parentConsent";
         await params.senders.telegram(delivery.user.telegramId, message);
         await sleep(params.gapMs ?? TELEGRAM_GAP_MS);

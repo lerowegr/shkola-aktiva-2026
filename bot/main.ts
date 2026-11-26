@@ -19,6 +19,7 @@ import { confirmLoginCode, linkTelegram } from "../lib/auth/telegram-users";
 import { receiveFromTelegram } from "../lib/messages/bot-inbox";
 
 import { explainConsentScan, receiveConsentScan } from "./participation";
+import { registerArrivalBot } from "./arrival";
 import { entryGreeting, entryKeyboard } from "./entry";
 import { registerInterviewBot } from "./interviews";
 import { registerCandidateInterviewBot } from "./candidate-interviews";
@@ -72,6 +73,7 @@ async function sendTempPassword(ctx: Context) {
 export function createBot(token: string): Bot {
   const bot = new Bot(token);
 
+  registerArrivalBot(bot);
   registerCandidateInterviewBot(bot);
   registerInterviewBot(bot);
   bot.command("password", sendTempPassword);

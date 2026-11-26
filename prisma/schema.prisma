@@ -777,6 +777,9 @@ model Notification {
   /// ключом тому же человеку не создаётся.
   key String?
 
+  /// Ответ на подтверждение приезда. Пусто, пока участник не ответил.
+  arrivalAnswer Boolean?
+
   readAt    DateTime?
   createdAt DateTime  @default(now())
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Megaphone } from "lucide-vue-next";
 
+import { ARRIVAL_ANSWERS, ARRIVAL_INVITATION } from "~~/lib/participation/arrival-poll";
 import { PARTICIPATION_INVITATION, QUESTIONS, questionKeys, type Questions } from "~~/lib/participation/form";
 import { SEGMENTS, type Segment } from "~~/lib/admin/segments";
 
@@ -24,10 +25,11 @@ const confirming = ref(false);
 const questions = reactive<Questions>({ ...QUESTIONS });
 const registration = computed(() => segment.value === "sha_participation");
 const test = computed(() => segment.value === "sha_test");
-const ready = computed(() => !!title.value.trim() && !!preview.value?.count
+const arrival = computed(() => segment.value === "sha_arrival");
+const ready = computed(() => previewStatus.value === "success" && !!title.value.trim() && !!preview.value?.count
   && (!registration.value || questionKeys.every((key) => questions[key].trim())));
 
-const { data: preview } = await useFetch<{ count: number }>("/api/admin/broadcast/preview", { query: { segment } });
+const { data: preview, status: previewStatus } = await useFetch<{ count: number }>("/api/admin/broadcast/preview", { query: { segment } });
 
 const send = useAction("/api/admin/broadcast/send");
 async function submit() {
@@ -36,24 +38,33 @@ async function submit() {
     segment: segment.value,
     title: title.value,
     body: body.value || null,
-    url: registration.value || test.value ? null : url.value || null,
+    url: registration.value || test.value || arrival.value ? null : url.value || null,
     ...(registration.value ? { questions } : {}),
   });
   confirming.value = false;
   if (result.ok) {
     title.value = "";
     body.value = "";
+    if (arrival.value) await refreshNuxtData("arrival-results");
   }
 }
 
 watch(segment, (value, previous) => {
   confirming.value = false;
+  if (previous === "sha_arrival") {
+    title.value = "";
+    body.value = "";
+  }
   if (value === "sha_message") {
     url.value = "";
     if (previous === "sha_participation" || previous === "sha_test") {
       title.value = "";
       body.value = "";
     }
+  }
+  if (value === "sha_arrival") {
+    title.value = ARRIVAL_INVITATION.title;
+    body.value = ARRIVAL_INVITATION.body;
   }
   if (value === "sha_participation") {
     title.value = PARTICIPATION_INVITATION.title;
@@ -71,7 +82,8 @@ watch(segment, (value, previous) => {
     <StaffAdminNav />
     <div class="flex flex-col gap-1">
       <h1 class="font-display text-3xl">Рассылки</h1>
-      <p class="text-ink-soft text-sm">
+      <p v-if="arrival" class="text-ink-soft text-sm">Кнопки для ответа появятся в Telegram и в уведомлениях на сайте.</p>
+      <p v-else class="text-ink-soft text-sm">
         Уходит в колокольчик, в Telegram и в пуши — всем, кто не выключил «Важное». Ночью Telegram и пуши ждут утра.
       </p>
     </div>
@@ -81,15 +93,19 @@ watch(segment, (value, previous) => {
         <UiSelect v-model="segment" label="Кому">
           <option v-for="(label, key) in SEGMENTS" :key="key" :value="key">{{ label }}</option>
         </UiSelect>
-        <span class="text-ink-soft text-xs">Получат: {{ preview?.count ?? "…" }}</span>
+        <span v-if="previewStatus === 'error'" class="text-danger text-xs">Не удалось посчитать получателей.</span>
+        <span v-else class="text-ink-soft text-xs">Получат: {{ previewStatus === "success" ? preview?.count : "…" }}</span>
       </div>
       <UiInput v-model="title" label="Заголовок" placeholder="До дедлайна анкеты — сутки" />
       <label class="flex flex-col gap-1.5 text-sm font-medium">
         Текст — необязательно
-        <textarea v-model="body" rows="4" maxlength="1500" class="border-line bg-paper rounded-2xl border px-4 py-3 text-base font-normal" />
+        <textarea v-model="body" :rows="arrival ? 8 : 4" maxlength="1500" class="border-line bg-paper rounded-2xl border px-4 py-3 text-base font-normal" />
       </label>
-      <UiInput v-if="!registration && !test" v-model="url" label="Ссылка (необязательно)" placeholder="/cabinet" hint="Путь на сайте. В Telegram это кнопка «Открыть»." />
+      <UiInput v-if="!registration && !test && !arrival" v-model="url" label="Ссылка (необязательно)" placeholder="/cabinet" hint="Путь на сайте. В Telegram это кнопка «Открыть»." />
 
+      <div v-if="arrival" class="flex flex-wrap gap-2 text-sm" aria-label="Кнопки в сообщении">
+        <span v-for="option in ARRIVAL_ANSWERS" :key="option.code" class="border-line rounded-xl border px-3 py-2">{{ option.label }}</span>
+      </div>
       <details v-if="registration" open class="border-line rounded-2xl border p-4">
         <summary class="cursor-pointer font-semibold">Вопросы анкеты участника</summary>
         <p class="text-ink-soft mt-2 text-sm">В Telegram к приглашению будет приложено заявление для несовершеннолетних. Изменения вопросов применятся к новым приглашениям.</p>
@@ -117,5 +133,6 @@ watch(segment, (value, previous) => {
         <Megaphone class="size-5" aria-hidden="true" /> Разослать
       </UiButton>
     </form>
+    <AdminArrivalPollResults v-if="arrival" />
   </main>
 </template>

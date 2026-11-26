@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { arrivalPollKeyPrefix } from "~~/lib/participation/arrival-poll";
 import { db } from "~~/lib/db";
 import { participationAudience, shaAccepted } from "~~/lib/participation/store";
 import { notify } from "~~/lib/notifications/notify";
@@ -80,6 +81,7 @@ export async function segmentUserIds(
       bookings: { none: { cancelledAt: null } },
     },
     booked: { bookings: { some: { cancelledAt: null } } },
+    sha_arrival: shaAccepted,
     sha_message: shaAccepted,
     sha_test: shaAccepted,
     sha_participation: participationAudience(seasonId),
@@ -104,15 +106,19 @@ export async function sendBroadcast(params: {
   const userIds = await segmentUserIds(params.seasonId, params.segment);
   // Свой ключ на каждую рассылку: повторная отправка того же текста — новое
   // событие, а двойной клик по кнопке — нет (кнопка ждёт ответа).
-  const key = `broadcast:${randomBytes(6).toString("hex")}`;
+  const arrival = params.segment === "sha_arrival";
+  const prefix = arrival ? arrivalPollKeyPrefix(params.seasonId) : "broadcast:";
+  const key = prefix + randomBytes(6).toString("hex");
+  const url = arrival ? null : params.segment === "sha_test" ? "/test" : params.url;
   return notify(
     userIds.map((userId) => ({
       userId,
       category: "SYSTEM" as const,
       title: params.title,
       body: params.body,
-      url: params.segment === "sha_test" ? "/test" : params.url,
+      url,
       key,
     })),
+    arrival ? { urgent: true, forceTelegram: true } : undefined,
   );
 }
